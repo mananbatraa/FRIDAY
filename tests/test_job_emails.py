@@ -9,6 +9,9 @@ from tracker.models import Email
 
 # sender, subject, body, kind, company, role ("" = don't check)
 CASES = [
+    ("WellsFargoHR <wellsfargoworkday@wellsfargo.com>", "Wells Fargo Careers: Thank you for your time and interest",
+     "Dear Naman,\nWe decided to move forward with other applicants.\nNote: This email is not an offer of employment.",
+     REJECTED, "", ""),
     ("copart@myworkday.com", "Thank You For Applying!", "Thank you for applying.", CONFIRMATION, "Copart", ""),
     ("selinc@myworkday.com", "Thank you for your application", "We received it.", CONFIRMATION,
      "Schweitzer Engineering Laboratories (SEL)", ""),

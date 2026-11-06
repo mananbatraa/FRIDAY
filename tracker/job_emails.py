@@ -51,7 +51,7 @@ _KIND_PHRASES = [
              "your offer letter", "attached offer letter", "congratulations on your offer")),
     (REJECTED, (
         "unfortunately", "not to move forward", "not moving forward", "will not be moving forward",
-        "decided to pursue other", "other candidates", "position has been filled", "not been selected",
+        "decided to pursue other", "other candidates", "other applicants", "position has been filled", "not been selected",
         "were not selected", "regret to inform", "not proceed with your application", "no longer under consideration",
         "application declined", "application was declined", "application has been declined",
     )),
@@ -76,8 +76,12 @@ _KIND_PHRASES = [
 ]
 
 
+# Legal footers like "This email is not an offer of employment" aren't offers.
+_NOT_AN_OFFER = re.compile(r"\b(?:is not|isn't|does not constitute|not) an? offer of employment\b")
+
+
 def _match_kind(text: str) -> str | None:
-    text = text.lower()
+    text = _NOT_AN_OFFER.sub(" ", text.lower())
     for kind, phrases in _KIND_PHRASES:
         if any(p in text for p in phrases):
             return kind
