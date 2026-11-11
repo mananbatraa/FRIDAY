@@ -327,11 +327,15 @@ def main(argv=None) -> int:
         print("\n".join(f"Done: {i.label(now.date())}" for i in matched) or f"Nothing upcoming matches {args.done!r}.")
         return 0
     if args.list:
-        for i in items:
-            if now - timedelta(hours=1) <= i.when and i.when.date() <= now.date() + timedelta(days=7):
-                print(f"{i.when:%a %b %-d %-I:%M %p}  [{i.source or i.kind}] {i.label(now.date())}")
+        week = [i for i in items if now - timedelta(hours=1) <= i.when and i.when.date() <= now.date() + timedelta(days=7)]
+        for i in week:
+            print(f"{i.when:%a %b %-d %-I:%M %p}  [{i.source or i.kind}] {i.label(now.date())}")
         for p in problems:
             print(p)
+        if not week and not problems:
+            connected = os.environ.get("CANVAS_ICS_URL") or os.environ.get("CALENDAR_ICS_URLS")
+            print("Nothing in the next 7 days." + ("" if connected else
+                  " Canvas and calendars aren't connected yet (CANVAS_ICS_URL, CALENDAR_ICS_URLS in .env)."))
         return 0
 
     sent = _load(SENT_FILE)

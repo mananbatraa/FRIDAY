@@ -48,6 +48,8 @@ ROUND_COLUMNS = ["When", "Round", "Interviewer", "Meeting link", "Prep doc"]
 EDITABLE = ["Status", "Work mode", "Next action", "Notes"]
 OUTREACH_EDITABLE = ["Name", "Company", "Status", "Notes"]
 PIPELINE_PREVIEW = 8
+# An application still "Applied" this many days after its last email is left out of the pipeline (0 = never).
+SILENT_DAYS = int(os.environ.get("SILENT_DAYS", "30") or 0)
 
 # Palette (see .streamlit/config.toml)
 INK = "#cfeaf2"
@@ -89,6 +91,10 @@ st.markdown(
     [data-testid="stIconMaterial"] {{ color: {CYAN}; }}
 
     /* Brand bar */
+    @media (max-width: 640px) {{
+        .brandbar {{ flex-wrap: wrap; gap: .5rem; }}
+        .stark, .friday b {{ font-size: 1rem !important; letter-spacing: .18em !important; }}
+    }}
     .brandbar {{ display: flex; justify-content: space-between; align-items: center; padding-bottom: .9rem;
         margin-bottom: 1.3rem; border-bottom: 1px solid {LINE}; }}
     .stark {{ font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.35rem; letter-spacing: .32em; color: {CYAN};
@@ -521,7 +527,13 @@ with today_tab:
         pipeline["rank"] = pipeline["Status"].map(RANK).fillna(0)
         pipeline["touch"] = pd.to_datetime(pipeline["Last update"], errors="coerce")
         pipeline = pipeline.sort_values(["rank", "touch"], ascending=[False, False])
+        silent = 0
+        if SILENT_DAYS:
+            quiet = (pipeline["Status"] == "Applied") & (pipeline["touch"] < pd.Timestamp(today - timedelta(days=SILENT_DAYS)))
+            silent, pipeline = int(quiet.sum()), pipeline[~quiet]
         note = f"{len(pipeline)} open application{'s' if len(pipeline) != 1 else ''}" + ("" if mode == "All" else f" · {mode}")
+        if silent:
+            note += f" · {silent} more with no reply in {SILENT_DAYS}+ days (under All applications)"
         st.markdown(f'<div class="tile-note">{note} · click a row\'s arrow for rounds, interviewers and notes</div>',
                     unsafe_allow_html=True)
         if pipeline.empty:

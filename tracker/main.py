@@ -46,7 +46,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     from .gmail_client import GmailClient
-    from .google_auth import LoginNeeded, get_credentials
+    from .google_auth import LoginNeeded, SetupNeeded, get_credentials
     from .notify import notify
     from .storage import open_outreach_table, open_tables
     from .tracker import apply_email
@@ -58,6 +58,9 @@ def main(argv=None) -> int:
     for address, token_file, credentials_file in config.accounts():
         try:
             creds = get_credentials(credentials_file, token_file, interactive=not args.background, account=address)
+        except SetupNeeded as e:
+            print(e)
+            return 1
         except LoginNeeded as e:
             message = f"{address or 'Main account'}: {e}"
             print(message)
@@ -68,6 +71,8 @@ def main(argv=None) -> int:
         gmails.append(GmailClient(creds))
         if address and gmails[-1].address.lower() != address.lower():
             print(f"Warning: {token_file} is logged in as {gmails[-1].address}, not {address}")
+    if not gmails:
+        return 1
     gmail = gmails[0]
     main_creds = gmail.creds
     app_table, email_table = open_tables(main_creds, config.sheet_id)

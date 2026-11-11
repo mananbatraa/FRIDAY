@@ -21,6 +21,10 @@ class LoginNeeded(Exception):
     """The saved Google login is missing or expired and no browser login is allowed."""
 
 
+class SetupNeeded(Exception):
+    """The Google Cloud app file (credentials.json) isn't there yet."""
+
+
 def get_credentials(credentials_file: str, token_file: str, interactive: bool = True, account: str = "") -> Credentials:
     """Load the saved token, refreshing it or running the browser login if needed.
 
@@ -45,6 +49,9 @@ def get_credentials(credentials_file: str, token_file: str, interactive: bool = 
     if not creds or not creds.valid:
         if not interactive:
             raise LoginNeeded("Google login expired or needs new access. Open FRIDAY.command once to log in again.")
+        if not os.path.exists(credentials_file):
+            raise SetupNeeded(f"{credentials_file} is missing. Run ./setup.sh, or see \"The one manual step\" "
+                              "in the README to create it.")
         flow = InstalledAppFlow.from_client_secrets_file(credentials_file, SCOPES)
         if account:
             print(f"Opening Google login: pick {account}")

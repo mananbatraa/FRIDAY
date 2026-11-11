@@ -163,6 +163,11 @@ def select(jobs, opened=(), max_age=None, locations=(), skip_no_sponsor=False, s
             continue
         if us_only and not in_us(job.location):
             continue
+        # The list sometimes carries one posting under two links.
+        posting = (job.company.strip().lower(), job.role.strip().lower(), job.location.strip().lower())
+        if posting in seen:
+            continue
+        seen.add(posting)
         seen.add(key)
         picked.append(job)
     return picked

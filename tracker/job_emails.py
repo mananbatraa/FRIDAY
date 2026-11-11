@@ -50,10 +50,16 @@ _KIND_PHRASES = [
     (OFFER, ("pleased to offer you", "extend you an offer", "extend an offer to you", "offer of employment",
              "your offer letter", "attached offer letter", "congratulations on your offer")),
     (REJECTED, (
-        "unfortunately", "not to move forward", "not moving forward", "will not be moving forward",
+        "not to move forward", "not moving forward", "will not be moving forward",
         "decided to pursue other", "other candidates", "other applicants", "position has been filled", "not been selected",
         "were not selected", "regret to inform", "not proceed with your application", "no longer under consideration",
         "application declined", "application was declined", "application has been declined",
+        "not be progressing", "won't be progressing", "won’t be progressing", "not be proceeding",
+        "won't be proceeding", "won’t be proceeding", "won't be moving forward", "won’t be moving forward",
+        "unable to move forward", "move ahead with candidates", "move forward with candidates",
+        "moving forward with candidates", "move forward with other", "moving forward with other",
+        "more closely match", "more closely align", "not selected for", "unable to offer you",
+        "decided not to proceed", "decided not to move", "not to proceed with",
     )),
     (INTERVIEW, (
         "schedule an interview", "interview invitation", "invite you to interview", "invitation to interview",
@@ -80,10 +86,20 @@ _KIND_PHRASES = [
 _NOT_AN_OFFER = re.compile(r"\b(?:is not|isn't|does not constitute|not) an? offer of employment\b")
 
 
+# "Unfortunately" only means a rejection when the same sentence is about your application:
+# "Unfortunately I'm out Thursday" and "unfortunately we can't reply to everyone" are not.
+_UNFORTUNATELY = re.compile(
+    r"unfortunately\b[^.!?\n]{0,160}?\b(?:mov(?:e|ing) forward|proceed\w*|progress\w*|pursu\w+|candidacy|"
+    r"not (?:be )?(?:able to )?offer|not (?:been )?selected|other (?:candidates|applicants)|filled|"
+    r"your application|not a (?:fit|match)|at this time)",
+    re.IGNORECASE,
+)
+
+
 def _match_kind(text: str) -> str | None:
     text = _NOT_AN_OFFER.sub(" ", text.lower())
     for kind, phrases in _KIND_PHRASES:
-        if any(p in text for p in phrases):
+        if any(p in text for p in phrases) or kind == REJECTED and _UNFORTUNATELY.search(text):
             return kind
     return None
 
@@ -115,6 +131,18 @@ def classify(email: Email) -> str:
     return OTHER if kind == VERIFICATION and not _about_a_job(email) else kind
 
 
+# A person asking for a call, in their own words. Only counts when the email is about a job.
+_ASKS_FOR_CALL = re.compile(
+    r"\b(?:quick|brief|short|intro(?:ductory)?|15|20|30)[- ]?(?:minute |min )?(?:call|chat|conversation)\b|"
+    r"\b(?:free|available|time) (?:for|to) (?:a |an )?(?:quick |brief |short |intro )?(?:call|chat|connect|talk)\b|"
+    r"\b(?:set up|schedule|find) (?:a |some )?time to (?:chat|talk|connect|speak)\b|\bhop on a call\b",
+    re.IGNORECASE,
+)
+
+
+_PERSONAL_MAIL = re.compile(r"@(?:gmail|googlemail|yahoo|outlook|hotmail|live|icloud|me|aol|proton(?:mail)?)\.", re.IGNORECASE)
+
+
 def _classify(email: Email) -> str:
     if "SENT" in email.labels or is_marketing(email):  # your own replies aren't applications
         return OTHER
@@ -127,6 +155,10 @@ def _classify(email: Email) -> str:
         return REJECTED
     if subject_kind == CONFIRMATION:
         return CONFIRMATION
+    if body_kind in (None, CONFIRMATION) and _ASKS_FOR_CALL.search(email.text[:4000]) \
+            and not _PERSONAL_MAIL.search(parseaddr(email.sender)[1]) \
+            and (_ROLE_WORDS.search(email.subject) or _about_a_job(email)):
+        return INTERVIEW
     return body_kind or OTHER
 
 
@@ -155,7 +187,7 @@ _GENERIC_DOMAINS = (
     "paycomonline.com",
 )
 _SENDER_NOISE = re.compile(
-    r"\b(hiring team|hiring|recruiting team|recruiting|recruitment|talent acquisition|talent team|talent|careers?|"
+    r"\b(university recruiting|campus recruiting|student programs?|early careers?|early talent|hiring team|hiring|recruiting team|recruiting|recruitment|talent acquisition|talent team|talent|careers?|"
     r"jobs at|jobs|human resources|hr|people team|team|inbox|no-?reply|donotreply|do not reply)\b",
     re.IGNORECASE,
 )
@@ -260,10 +292,15 @@ def _company_from_sender(sender: str) -> str:
             name = ""
     cleaned = _clean(_SENDER_NOISE.sub("", name.replace("’s", "").replace("'s", "")))
     cleaned = re.sub(r"[,.]+$", "", cleaned).strip()
-    if name and not _GENERIC_SENDERS.match(name.strip()) and len(cleaned) >= 2:
-        return cleaned.title() if cleaned.islower() else cleaned
     domain = address.rsplit("@", 1)[-1].lower() if "@" in address else ""
     local = address.split("@", 1)[0].lower()
+    # "Sarah Kim <sarah@ramp.com>": a person writing from the company's own address. The company is the domain.
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+", name)]
+    person = (2 <= len(words) <= 3 and any(w in re.split(r"[._+-]", local) for w in words if len(w) > 2)
+              and domain and not any(g in domain for g in _GENERIC_DOMAINS)
+              and domain.split(".")[0] not in "".join(words))
+    if name and not person and not _GENERIC_SENDERS.match(name.strip()) and len(cleaned) >= 2:
+        return cleaned.title() if cleaned.islower() else cleaned
     # Workday sends from <company>@myworkday.com, e.g. copart@myworkday.com.
     if domain.endswith("myworkday.com") and len(local) >= 3 and not _GENERIC_SENDERS.match(local):
         return _WORKDAY_TENANTS.get(local, local.title())

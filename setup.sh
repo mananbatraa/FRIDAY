@@ -51,7 +51,8 @@ status() {
     && ok "Phone notifications" || todo "Phone notifications not set up (NTFY_TOPIC)"
   bold "Running in the background"
   for job in "jobtracker:Email check every 3 hours" "reminder:Morning message and evening list" \
-             "alerts:Alerts 30 min before deadlines" "openjobs:Job opener every 3 hours"; do
+             "alerts:Alerts 30 min before deadlines" "inbox:Texting FRIDAY from your phone" \
+             "openjobs:Job opener every 3 hours"; do
     running "com.friday.${job%%:*}" && ok "${job#*:}" || todo "${job#*:}: off"
   done
   echo

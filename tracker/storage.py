@@ -34,10 +34,17 @@ class CsvTable:
             return [dict(r) for r in csv.DictReader(f)]
 
     def save(self, rows: list[dict]) -> None:
-        with open(self.path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=self.columns, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(rows)
+        # Write a new file and swap it in, so a crash or another FRIDAY job never leaves half a table.
+        temp = f"{self.path}.{os.getpid()}.tmp"
+        try:
+            with open(temp, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=self.columns, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(rows)
+            os.replace(temp, self.path)
+        finally:
+            if os.path.exists(temp):
+                os.remove(temp)
 
 
 class SheetTable:
@@ -59,10 +66,13 @@ class SheetTable:
 
     def save(self, rows: list[dict]) -> None:
         values = [self.columns] + [[str(r.get(c, "")) for c in self.columns] for r in rows]
+        # RAW: text from emails is stored as text. USER_ENTERED would run a subject starting with "=" as a formula.
         self.sheets.values().update(
             spreadsheetId=self.sheet_id, range=f"'{self.tab}'!A1",
-            valueInputOption="USER_ENTERED", body={"values": values},
+            valueInputOption="RAW", body={"values": values},
         ).execute()
+        # Rows left over from a longer table (after --rebuild, or deleting rows).
+        self.sheets.values().clear(spreadsheetId=self.sheet_id, range=f"'{self.tab}'!A{len(values) + 1}:ZZ").execute()
 
 
 def open_tables(creds, sheet_id: str):

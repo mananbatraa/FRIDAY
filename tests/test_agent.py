@@ -16,7 +16,8 @@ class CommandTest(unittest.TestCase):
     def test_only_friday_tools_and_the_web(self):
         args = agent.command("email Sam", None)
         self.assertEqual(args[args.index("--tools") + 1], "Bash,WebSearch,WebFetch")
-        self.assertIn("Bash(.venv/bin/python -m tracker.tools:*)", args)
+        self.assertIn(f"Bash({agent.TOOLS}:*)", args)
+        self.assertTrue(agent.TOOLS.endswith(" -m tracker.tools"))
         self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
         self.assertIn("--strict-mcp-config", args)
         self.assertNotIn("--resume", args)

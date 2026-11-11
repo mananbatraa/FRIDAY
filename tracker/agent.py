@@ -11,13 +11,24 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from datetime import datetime, timedelta
 
 STATE_FILE = "logs/agent_state.json"  # the conversation to continue
 CONVERSATION = timedelta(minutes=30)
 TIMEOUT = 300  # seconds before giving up on one answer
 MODEL = "sonnet"  # quick enough for texts; FRIDAY_MODEL=opus for the most careful answers
-TOOLS = ".venv/bin/python -m tracker.tools"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _python() -> str:
+    """The Python that's running FRIDAY, as Claude should call it from the FRIDAY folder."""
+    here = os.path.join(_ROOT, "")
+    path = os.path.abspath(sys.executable)  # not realpath: .venv/bin/python is a link we want to keep
+    return os.path.relpath(path, _ROOT) if path.startswith(here) else path
+
+
+TOOLS = f"{_python()} -m tracker.tools"
 
 RULES = f"""Your reply arrives as a phone notification, so keep it short (under 800 characters), plain
 text, no tables or headings.
@@ -98,7 +109,7 @@ def ask(text: str, now: datetime | None = None) -> str:
     try:
         done = subprocess.run(command(text, session), capture_output=True, text=True, timeout=TIMEOUT,
                               stdin=subprocess.DEVNULL,  # claude -p would also read whatever is piped in
-                              cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                              cwd=_ROOT)
     except subprocess.TimeoutExpired:
         return "That took too long, so I stopped. Try a smaller ask, or ask Claude on the Mac."
     try:
